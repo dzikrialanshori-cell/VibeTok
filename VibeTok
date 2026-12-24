@@ -1,0 +1,399 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VibeTok - Video Sosial</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101014;color:white;font-family:Arial,sans-serif}
+header{height:58px;background:#19191f;display:flex;align-items:center;
+justify-content:space-between;padding:0 15px;position:sticky;top:0;z-index:10}
+.logo{font-size:23px;font-weight:bold;color:#ff3b75}
+button{border:0;border-radius:9px;padding:10px 13px;
+background:#ff3470;color:white;font-weight:bold;cursor:pointer}
+button.secondary{background:#333;color:white}
+button:disabled{opacity:.5}
+input,textarea{background:#25252d;color:white;border:1px solid #444;
+border-radius:9px;padding:11px;width:100%;margin:6px 0}
+#feed{max-width:480px;margin:auto;padding-bottom:75px}
+.post{height:calc(100dvh - 125px);min-height:440px;position:relative;
+background:#222;margin:8px 0;border-radius:12px;overflow:hidden}
+.post video{width:100%;height:100%;object-fit:contain;background:#080808}
+.overlay{position:absolute;bottom:0;left:0;right:0;padding:15px;
+background:linear-gradient(transparent,rgba(0,0,0,.9));}
+.actions{position:absolute;right:12px;bottom:100px;display:grid;gap:15px}
+.actions button{background:#25252dbb;border-radius:50%;width:48px;height:48px;padding:5px;font-size:19px}
+.actions small{display:block;font-size:10px}
+.user{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;background:#555}
+nav{position:fixed;bottom:0;left:0;right:0;background:#19191f;
+display:flex;justify-content:space-around;padding:12px;z-index:20}
+nav button{background:transparent;font-size:12px}
+nav button.active{color:#ff4780}
+.modal{display:none;position:fixed;inset:0;background:#000c;z-index:30;
+align-items:center;justify-content:center;padding:15px}
+.panel{background:#202028;padding:20px;border-radius:15px;width:100%;
+max-width:400px;max-height:85dvh;overflow:auto}
+.panel h2{margin-top:0}
+.comment{padding:10px;border-bottom:1px solid #444}
+#profile{display:none;max-width:480px;margin:auto;padding:20px}
+#profile img{width:90px;height:90px;object-fit:cover;border-radius:50%}
+#empty{text-align:center;padding:70px 15px;color:#aaa}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">VibeTok ♡</div>
+ <button onclick="openLogin()" id="loginBtn">Login</button>
+</header>
+
+<main id="feed"></main>
+<section id="profile">
+ <center>
+  <img id="myAvatar" src="" alt="Foto profil">
+  <h2 id="myName">Pengguna</h2>
+  <p id="myBio">Profil VibeTok</p>
+  <p id="myStats"></p>
+  <button onclick="editProfile()">Edit Profil</button>
+  <button class="secondary" onclick="logout()">Keluar</button>
+ </center>
+ <h3>Video saya</h3>
+ <div id="myVideos"></div>
+ <h3>Pengguna yang diblokir</h3>
+ <div id="blockedList"></div>
+</section>
+
+<nav>
+ <button class="active" onclick="showPage('home',this)">🏠<br>Beranda</button>
+ <button onclick="uploadVideo()">➕<br>Posting</button>
+ <button onclick="showPage('profile',this)">👤<br>Profil</button>
+</nav>
+
+<!-- LOGIN -->
+<div class="modal" id="loginModal">
+ <div class="panel">
+  <h2>Masuk VibeTok</h2>
+  <input id="loginName" placeholder="Nama pengguna">
+  <input id="loginPass" type="password" placeholder="Password">
+  <button onclick="login()">Masuk / Daftar</button>
+  <button class="secondary" onclick="closeModal('loginModal')">Batal</button>
+  <p style="color:#aaa;font-size:12px">Demo lokal: akun hanya tersimpan di browser ini.</p>
+ </div>
+</div>
+
+<!-- UPLOAD -->
+<div class="modal" id="uploadModal">
+ <div class="panel">
+  <h2>Posting Video</h2>
+  <input type="file" id="videoFile" accept="video/*">
+  <textarea id="videoCaption" placeholder="Tulis caption video..."></textarea>
+  <button onclick="publish()">Posting sekarang</button>
+  <button class="secondary" onclick="closeModal('uploadModal')">Batal</button>
+ </div>
+</div>
+
+<!-- KOMENTAR -->
+<div class="modal" id="commentModal">
+ <div class="panel">
+  <h2>Komentar</h2>
+  <div id="comments"></div>
+  <input id="commentInput" placeholder="Tulis komentar...">
+  <button onclick="sendComment()">Kirim</button>
+  <button class="secondary" onclick="closeModal('commentModal')">Tutup</button>
+ </div>
+</div>
+
+<!-- EDIT PROFIL -->
+<div class="modal" id="editModal">
+ <div class="panel">
+  <h2>Edit Profil</h2>
+  <input id="newName" placeholder="Nama baru">
+  <textarea id="newBio" placeholder="Bio"></textarea>
+  <label>Foto profil:</label>
+  <input id="newPhoto" type="file" accept="image/*">
+  <button onclick="saveProfile()">Simpan</button>
+  <button class="secondary" onclick="closeModal('editModal')">Batal</button>
+ </div>
+</div>
+
+<script>
+let users=JSON.parse(localStorage.getItem('vt_users')||'{}');
+let posts=JSON.parse(localStorage.getItem('vt_posts')||'[]');
+let current=localStorage.getItem('vt_current')||'';
+let activePost=null;
+
+function save(){
+ localStorage.setItem('vt_users',JSON.stringify(users));
+ localStorage.setItem('vt_posts',JSON.stringify(posts));
+}
+
+function me(){return users[current]}
+
+function openLogin(){
+ if(current){showPage('profile');return}
+ document.getElementById('loginModal').style.display='flex';
+}
+function closeModal(id){
+ document.getElementById(id).style.display='none';
+}
+
+function login(){
+ let name=document.getElementById('loginName').value.trim();
+ let pass=document.getElementById('loginPass').value;
+ if(!name||!pass)return alert('Isi nama dan password!');
+ if(!users[name]){
+  users[name]={password:pass,name,photo:'',bio:'Pengguna VibeTok',
+   following:[],blocked:[]};
+ }else if(users[name].password!==pass){
+  return alert('Password salah!');
+ }
+ current=name;
+ localStorage.setItem('vt_current',current);
+ save();
+ closeModal('loginModal');
+ update();
+ showPage('home');
+}
+
+function logout(){
+ current='';
+ localStorage.removeItem('vt_current');
+ update();
+ showPage('home');
+}
+
+function update(){
+ document.getElementById('loginBtn').textContent=current?'Profil':'Login';
+ render();
+}
+
+function uploadVideo(){
+ if(!current)return openLogin();
+ document.getElementById('uploadModal').style.display='flex';
+}
+
+function publish(){
+ let file=document.getElementById('videoFile').files[0];
+ if(!file)return alert('Pilih video terlebih dahulu!');
+ if(!file.type.startsWith('video/'))return alert('File harus berupa video!');
+ let reader=new FileReader();
+ reader.onload=()=>{
+  posts.unshift({
+   id:Date.now(),owner:current,caption:
+   document.getElementById('videoCaption').value,
+   video:reader.result,likes:[],comments:[],shares:0,reposts:0
+  });
+  save();
+  closeModal('uploadModal');
+  document.getElementById('videoFile').value='';
+  document.getElementById('videoCaption').value='';
+  showPage('home');
+ };
+ reader.readAsDataURL(file);
+}
+
+function render(){
+ let feed=document.getElementById('feed');
+ let blocked=me()?.blocked||[];
+ feed.innerHTML='';
+ let visible=posts.filter(p=>!blocked.includes(p.owner));
+ if(!visible.length){
+  feed.innerHTML='<div id="empty">Belum ada video.<br>Jadilah yang pertama posting! 🎬</div>';
+  return;
+ }
+ visible.forEach(p=>{
+  let owner=users[p.owner]||{name:p.owner,photo:''};
+  let liked=p.likes.includes(current);
+  let followed=me()?.following.includes(p.owner);
+  let el=document.createElement('article');
+  el.className='post';
+  el.innerHTML=`
+   <video src="${p.video}" loop playsinline controls></video>
+   <div class="overlay">
+    <div class="user">
+     <img class="avatar" src="${owner.photo||'https://placehold.co/80x80/444/fff?text=V'}">
+     <b>${escapeHTML(owner.name)}</b>
+     ${current&&p.owner!==current?
+      `<button onclick="follow('${safe(p.owner)}')">
+      ${followed?'Following':'Follow'}</button>
+      <button class="secondary" onclick="blockUser('${safe(p.owner)}')">Blokir</button>`:''}
+    </div>
+    <div>${escapeHTML(p.caption)}</div>
+    <small>@${escapeHTML(p.owner)}</small>
+   </div>
+   <div class="actions">
+    <button onclick="like(${p.id})">${liked?'❤️':'🤍'}<small>${p.likes.length}</small></button>
+    <button onclick="openComments(${p.id})">💬<small>${p.comments.length}</small></button>
+    <button onclick="repost(${p.id})">🔁<small>${p.reposts}</small></button>
+    <button onclick="share(${p.id})">📤<small>Bagikan</small></button>
+   </div>`;
+  feed.appendChild(el);
+ });
+}
+
+function safe(s){return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
+function escapeHTML(s){
+ return String(s||'').replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+ }[c]));
+}
+
+function like(id){
+ if(!current)return openLogin();
+ let p=posts.find(x=>x.id===id);
+ if(p.likes.includes(current))p.likes=p.likes.filter(x=>x!==current);
+ else p.likes.push(current);
+ save();render();
+}
+
+function follow(name){
+ if(!current)return openLogin();
+ if(name===current)return;
+ let arr=me().following;
+ if(arr.includes(name))me().following=arr.filter(x=>x!==name);
+ else arr.push(name);
+ save();render();
+}
+
+function blockUser(name){
+ if(!current)return openLogin();
+ if(!confirm('Blokir pengguna '+name+'?'))return;
+ if(!me().blocked.includes(name))me().blocked.push(name);
+ me().following=me().following.filter(x=>x!==name);
+ save();render();
+}
+
+function repost(id){
+ if(!current)return openLogin();
+ let p=posts.find(x=>x.id===id);
+ if(p.owner===current)return alert('Tidak bisa repost video sendiri.');
+ p.reposts++;
+ save();render();
+ alert('Video berhasil diposting ulang!');
+}
+
+function share(id){
+ let p=posts.find(x=>x.id===id);
+ let url=location.href.split('#')[0]+'#video-'+id;
+ if(navigator.share){
+  navigator.share({title:'Video VibeTok',text:p.caption,url}).catch(()=>{});
+ }else if(navigator.clipboard){
+  navigator.clipboard.writeText(url);
+  alert('Link berhasil disalin!');
+ }else alert(url);
+}
+
+function openComments(id){
+ activePost=id;
+ let p=posts.find(x=>x.id===id);
+ let box=document.getElementById('comments');
+ box.innerHTML='';
+ p.comments.forEach(c=>{
+  let el=document.createElement('div');
+  el.className='comment';
+  el.textContent=c.user+': '+c.text;
+  box.appendChild(el);
+ });
+ document.getElementById('commentModal').style.display='flex';
+}
+
+function sendComment(){
+ if(!current)return openLogin();
+ let val=document.getElementById('commentInput').value.trim();
+ if(!val)return;
+ posts.find(x=>x.id===activePost).comments.push({
+  user:current,text:val
+ });
+ document.getElementById('commentInput').value='';
+ save();openComments(activePost);render();
+}
+
+function showPage(page,btn){
+ document.getElementById('feed').style.display=page==='home'?'block':'none';
+ document.getElementById('profile').style.display=page==='profile'?'block':'none';
+ document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+ if(btn)btn.classList.add('active');
+ if(page==='profile')renderProfile();
+}
+
+function renderProfile(){
+ if(!current)return openLogin();
+ let u=me();
+ document.getElementById('myName').textContent=u.name;
+ document.getElementById('myBio').textContent=u.bio;
+ document.getElementById('myAvatar').src=u.photo||'https://placehold.co/100x100/444/fff?text=V';
+ document.getElementById('myStats').textContent=
+ 'Mengikuti: '+u.following.length+' | Video: '+posts.filter(p=>p.owner===current).length;
+ document.getElementById('myVideos').innerHTML='';
+ posts.filter(p=>p.owner===current).forEach(p=>{
+  let el=document.createElement('div');
+  el.style.padding='10px';
+  el.style.borderBottom='1px solid #444';
+  el.innerHTML=`${escapeHTML(p.caption)}
+  <button onclick="deletePost(${p.id})">Hapus</button>`;
+  document.getElementById('myVideos').appendChild(el);
+ });
+ document.getElementById('blockedList').innerHTML='';
+ u.blocked.forEach(name=>{
+  let b=document.createElement('button');
+  b.className='secondary';
+  b.textContent='Buka blokir '+name;
+  b.onclick=()=>{
+   u.blocked=u.blocked.filter(x=>x!==name);
+   save();renderProfile();render();
+  };
+  document.getElementById('blockedList').appendChild(b);
+ });
+}
+
+function deletePost(id){
+ if(!confirm('Hapus video ini?'))return;
+ posts=posts.filter(p=>p.id!==id);
+ save();renderProfile();render();
+}
+
+function editProfile(){
+ document.getElementById('newName').value=me().name;
+ document.getElementById('newBio').value=me().bio;
+ document.getElementById('editModal').style.display='flex';
+}
+
+function saveProfile(){
+ let name=document.getElementById('newName').value.trim();
+ if(!name)return alert('Nama tidak boleh kosong!');
+ let old=current;
+ if(name!==old&&users[name])return alert('Nama sudah digunakan!');
+ let u=me();
+ u.name=name;
+ u.bio=document.getElementById('newBio').value;
+ if(name!==old){
+  users[name]=u;
+  delete users[old];
+  current=name;
+  posts.forEach(p=>{if(p.owner===old)p.owner=name});
+  Object.values(users).forEach(x=>{
+   x.following=x.following.map(n=>n===old?name:n);
+   x.blocked=x.blocked.map(n=>n===old?name:n);
+  });
+ }
+ let file=document.getElementById('newPhoto').files[0];
+ let finish=()=>{
+  save();
+  localStorage.setItem('vt_current',current);
+  closeModal('editModal');update();renderProfile();
+ };
+ if(file){
+  if(!file.type.startsWith('image/'))return alert('Pilih file gambar!');
+  let reader=new FileReader();
+  reader.onload=()=>{u.photo=reader.result;finish()};
+  reader.readAsDataURL(file);
+ }else finish();
+}
+
+update();
+</script>
+</body>
+</html>
